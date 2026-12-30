@@ -67,6 +67,10 @@ class Add extends DirCommand<bool> {
 
   // ...........................................................................
   /// Returns true if a message was added to the change log.
+  ///
+  /// Each line of the [message] becomes a list entry of its own. Lines that
+  /// are already listed below »## Unreleased« are skipped. When no line is
+  /// left, CHANGELOG.md is not touched.
   @override
   Future<bool> get({
     required Directory directory,
@@ -81,35 +85,36 @@ class Add extends DirCommand<bool> {
     message ??= _messageFromArgs();
     logType ??= _logTypeFromArgs();
 
-    // Create CHANGELOG.md if it does not exist
+    // Read CHANGELOG.md
     final changelogFile = File('${directory.path}/CHANGELOG.md');
-    if (!await changelogFile.exists()) {
-      await changelogFile.create();
-      await changelogFile.writeAsString('# Changelog\n\n');
+    final changelog = await changelogFile.exists()
+        ? await changelogFile.readAsString()
+        : '# Changelog\n\n';
+
+    // Cider keeps nothing but the list entries when it rewrites CHANGELOG.md.
+    // A line that is no entry would get lost with the next message or release.
+    final present = _unreleasedEntries(changelog);
+    final entries = _entries(message).difference(present);
+    if (entries.isEmpty) {
+      ggLog.call(darkGray('The message »$message« is already in CHANGELOG.md'));
+      return false;
     }
+
+    // Create CHANGELOG.md if it does not exist
+    await changelogFile.writeAsString(changelog);
 
     // Revert the escapes and links a previous cider run has left behind.
     // Otherwise cider does not recognize headlines like »## \[1.1.3\] - ...«
     // as a release and inserts the new message at the wrong place.
-    await unescapeChangelogInDirectory(directory);
-    await removeChangelogLinksInDirectory(directory);
-
-    // Read CHANGELOG.md
-    final changelog = await changelogFile.readAsString();
-
-    if (_unreleasedSectionContainsMessage(changelog, message)) {
-      ggLog.call(darkGray('The message »message« is already in CHANGELOG.md'));
-      return false;
-    }
+    await _removeCiderArtifacts(directory);
 
     final cider = await _ciderProject.get(directory: directory);
-    await cider.addUnreleased(logType.name, message);
+    for (final entry in entries) {
+      await cider.addUnreleased(logType.name, entry);
 
-    // Revert the markdown escapes cider added while rewriting the changelog
-    await unescapeChangelogInDirectory(directory);
-
-    // Remove the repository links cider took over from previous releases
-    await removeChangelogLinksInDirectory(directory);
+      // Revert what cider added while rewriting the changelog
+      await _removeCiderArtifacts(directory);
+    }
 
     // Pretty print the changelog
     await prettyPrintChangelogInDirectory(directory);
@@ -166,25 +171,42 @@ class Add extends DirCommand<bool> {
   }
 
   // ...........................................................................
-  bool _unreleasedSectionContainsMessage(String changeLog, String message) {
-    final parts = changeLog.split('## ');
-    if (parts.length <= 1) {
-      return false;
-    }
+  /// Removes the markdown escapes cider writes and the repository links it
+  /// takes over from previous releases.
+  Future<void> _removeCiderArtifacts(Directory directory) async {
+    await unescapeChangelogInDirectory(directory);
+    await removeChangelogLinksInDirectory(directory);
+  }
 
-    final indexOfUnreleased = parts.indexWhere(
-      (element) => element.contains('Unreleased'),
-    );
+  // ...........................................................................
+  /// Matches the bullet at the beginning of a list entry
+  static final _bullet = RegExp(r'^[-*+](\s+|$)');
 
-    if (indexOfUnreleased < 0) {
-      return false;
-    }
+  // ...........................................................................
+  /// Matches the backslash cider writes into entries like »\#12« and »1\.«,
+  /// which would start a headline or a list otherwise
+  static final _escapedStart = RegExp(r'^([-*+]\s+\d*)\\(?=[-+#.])');
 
-    if (parts.length > indexOfUnreleased + 1) {
-      return parts[indexOfUnreleased + 1].contains(message);
-    }
+  // ...........................................................................
+  /// The lines of the [message] without bullets, empty and repeated lines.
+  Set<String> _entries(String message) => {
+    for (final line in message.split('\n'))
+      line.trim().replaceFirst(_bullet, ''),
+  }..remove('');
 
-    return false;
+  // ...........................................................................
+  /// The entries below all headlines of the »## Unreleased« section.
+  Set<String> _unreleasedEntries(String changelog) {
+    final section = unescapeChangelog(changelog)
+        .split('\n')
+        .skipWhile((line) => !isUnreleasedChangelogHeadline(line))
+        .skip(1)
+        .takeWhile((line) => !line.startsWith('## '))
+        .map((line) => line.trim())
+        .where((line) => line.startsWith(_bullet))
+        .map((line) => line.replaceFirstMapped(_escapedStart, (m) => m[1]!));
+
+    return _entries(section.join('\n'));
   }
 }
 

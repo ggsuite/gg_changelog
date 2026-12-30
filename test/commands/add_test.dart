@@ -203,6 +203,147 @@ void main() {
         });
       });
 
+      group('should write a message with several lines', () {
+        const message = 'First line\n\nDetail 1\nDetail 2';
+
+        // .....................................................................
+        Future<bool> addMessage(
+          String message, {
+          LogType logType = LogType.changed,
+        }) => add.exec(
+          directory: d,
+          ggLog: ggLog,
+          message: message,
+          logType: logType,
+        );
+
+        test('as one entry per line', () async {
+          expect(await addMessage(message), isTrue);
+
+          expect(
+            await changelogContent(),
+            '# Changelog\n\n'
+            '## Unreleased\n\n'
+            '### Changed\n\n'
+            '- First line\n'
+            '- Detail 1\n'
+            '- Detail 2\n',
+          );
+        });
+
+        test('and keep all lines when the next message is added', () async {
+          await addMessage(message);
+          await addMessage('Next entry');
+
+          expect(
+            await changelogContent(),
+            '# Changelog\n\n'
+            '## Unreleased\n\n'
+            '### Changed\n\n'
+            '- First line\n'
+            '- Detail 1\n'
+            '- Detail 2\n'
+            '- Next entry\n',
+          );
+        });
+
+        test('without doubling bullets, blank or repeated lines', () async {
+          await addMessage(
+            'First line\r\n\r\n- Detail 1\n  * Detail 2\n+ Detail 3\n'
+            '-\n   \nDetail 1\n-1 is no bullet\n',
+          );
+
+          expect(
+            await changelogContent(),
+            '# Changelog\n\n'
+            '## Unreleased\n\n'
+            '### Changed\n\n'
+            '- First line\n'
+            '- Detail 1\n'
+            '- Detail 2\n'
+            '- Detail 3\n'
+            '- -1 is no bullet\n',
+          );
+        });
+
+        test('and keep special characters of all lines', () async {
+          await addMessage(
+            'Rename gg_install_gg\n\n'
+            'Read `do.add_transitive` of gg_rc\n'
+            'Allow a | b and [x]',
+          );
+          await addMessage('Next entry');
+
+          expect(
+            await changelogContent(),
+            contains(
+              '- Rename gg_install_gg\n'
+              '- Read `do.add_transitive` of gg_rc\n'
+              '- Allow a | b and [x]\n'
+              '- Next entry\n',
+            ),
+          );
+        });
+
+        test('only once, below any headline of Unreleased', () async {
+          const message = 'First line\n\n#12 is fixed\n1. Step\n- Detail';
+          await addMessage('Another entry', logType: LogType.added);
+          expect(await addMessage(message), isTrue);
+          final content = await changelogContent();
+
+          expect(await addMessage(message), isFalse);
+          expect(await changelogContent(), content);
+          expect(messages.last, contains('is already in CHANGELOG.md'));
+        });
+
+        test('and add only the lines that are missing', () async {
+          await addMessage(message);
+          expect(await addMessage('First line\n\nDetail\nDetail 2'), isTrue);
+
+          // »Detail« is a part of »Detail 1«, but no entry yet
+          expect(
+            await changelogContent(),
+            contains(
+              '- First line\n'
+              '- Detail 1\n'
+              '- Detail 2\n'
+              '- Detail\n',
+            ),
+          );
+        });
+      });
+
+      group('should not touch CHANGELOG.md', () {
+        // A headline Add would repair when it writes the file
+        const changelog =
+            '# Changelog\n\n'
+            '## Unreleased\n\n'
+            '### Added\n\n'
+            '- Message 1\n\n'
+            r'## \[1.0.0\] - 2024-04-01'
+            '\n';
+
+        for (final (reason, message) in [
+          ('the message is already contained', 'Message 1'),
+          ('the message is empty', ' \n'),
+        ]) {
+          test('when $reason', () async {
+            final changelogFile = File('${d.path}/CHANGELOG.md');
+            await changelogFile.writeAsString(changelog);
+
+            final result = await add.exec(
+              directory: d,
+              ggLog: ggLog,
+              message: message,
+              logType: LogType.added,
+            );
+
+            expect(result, isFalse);
+            expect(await changelogContent(), changelog);
+          });
+        }
+      });
+
       group('should write no markdown escapes into CHANGELOG.md', () {
         test('for the added message', () async {
           await add.exec(

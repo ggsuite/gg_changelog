@@ -1,0 +1,42 @@
+// @license
+// Copyright (c) ggsuite
+//
+// Use of this source code is governed by terms that can be
+// found in the LICENSE file in the root of this package.
+
+{
+  // The package name, as declared in pubspec.yaml / package.json.
+  "name": "gg_changelog",
+
+  // 1-2 sentence summary about this repo.
+  "summary": "Reads and writes the CHANGELOG.md of Dart packages, based on cider: log messages, release versions, check and sort.",
+
+  // 1-3 bullet points: the problem space.
+  "domain": [
+    "Add: one list entry per line of a message below Unreleased; Release: Unreleased to version",
+    "HasVersion, HasRightFormat, Sort by version",
+    "clean up after cider: no markdown escapes, no repository links, blank lines around headlines",
+  ],
+
+  // The repos this one depends on and the repos depending on it.
+  // Keep the reason or the API behind each entry, not just the name.
+  "interfaces": {
+    // "<repo-a>": "why / API"
+    "uses": {
+      "gg_args": "DirCommand, GgCommandRunner, MockDirCommand",
+      "gg_console_colors": "colored output",
+      "gg_log": "GgLog",
+      "gg_status_printer": "progress output",
+      "gg_capture_print": "dev: capture output in tests",
+      "dna_ggsuite": "dev: DNA layer: guides, templates",
+      "helix": "dev: the placed DNA check",
+    },
+
+    // "<repo-b>": "why / API"
+    "usedBy": {
+      "gg_one_commit": "Add: CHANGELOG.md entry on commit",
+      "gg_multi_commit": "LogType: changelog of the commits",
+      "gg_one_do_publish": "Release, HasVersion, HasRightFormat: CHANGELOG release section",
+    },
+  },
+}

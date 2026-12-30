@@ -116,6 +116,33 @@ void main() {
           });
         });
 
+        test('and keeps all lines of a message with several lines', () async {
+          await add.exec(
+            directory: d,
+            ggLog: ggLog,
+            message: 'First line\n\nDetail 1\nDetail 2',
+            logType: LogType.added,
+          );
+
+          await release.exec(
+            directory: d,
+            ggLog: ggLog,
+            releaseVersion: Version(1, 2, 3),
+            releaseDate: DateTime(2024, 1, 2),
+          );
+
+          expect(
+            await changelogContent(),
+            '# Changelog\n\n'
+            '## 1.2.3 - 2024-01-02\n\n'
+            '### Added\n\n'
+            '- Message 1\n'
+            '- First line\n'
+            '- Detail 1\n'
+            '- Detail 2\n',
+          );
+        });
+
         test('and writes no markdown escapes into CHANGELOG.md', () async {
           // Write a change log containing underscores
           final changelogFile = File('${d.path}/CHANGELOG.md');
