@@ -8,6 +8,10 @@
 - Upgrade the SDK, the dependencies and the DNA
 - Upgrade the SDK and the DNA and run migrate_doc_structure.dart
 
+### Fixed
+
+- Fix lost details: log each line of a message as an entry
+
 ## 2.2.5 - 2026-11-06
 
 ## 2.2.4 - 2026-10-16
